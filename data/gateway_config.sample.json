@@ -1,0 +1,39 @@
+{
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8000,
+    "db_path": "prism_gateway.db"
+  },
+  "providers": {
+    "openai": {
+      "base_url": "https://api.openai.com/v1",
+      "api_key_env": "OPENAI_API_KEY",
+      "timeout_seconds": 15.0
+    },
+    "anthropic": {
+      "base_url": "https://api.anthropic.com/v1",
+      "api_key_env": "ANTHROPIC_API_KEY",
+      "timeout_seconds": 15.0
+    }
+  },
+  "aliases": {
+    "fast": [
+      { "provider": "openai", "model": "gpt-4o-mini" },
+      { "provider": "anthropic", "model": "claude-3-5-haiku-latest" }
+    ],
+    "smart": [
+      { "provider": "openai", "model": "gpt-4o" },
+      { "provider": "anthropic", "model": "claude-3-5-sonnet-latest" }
+    ]
+  },
+  "retry": {
+    "max_retries_per_provider": 2,
+    "base_backoff_seconds": 0.15
+  },
+  "cache": {
+    "enabled": true,
+    "similarity_threshold": 0.60,
+    "ttl_seconds": 3600,
+    "max_entries_per_key": 500
+  }
+}

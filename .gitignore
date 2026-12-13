@@ -1,0 +1,54 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.pyd
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Test & coverage artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+*.cover
+
+# Local SQLite database & WAL/SHM journal files
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+
+# Logs & temporary runtime files
+*.log
+logs/
+*.tmp
+*.bak
+
+# Windows & editor/IDE artifacts
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Docker local override (optional)
+docker-compose.override.yml

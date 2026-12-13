@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Prism LLM Gateway — Ops Console</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0b1120; color: #e2e8f0; margin: 0; padding: 24px; }
+    h1, h2 { margin: 0 0 12px 0; color: #f8fafc; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; }
+    .metric { font-size: 22px; font-weight: 700; color: #38bdf8; margin-top: 6px; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .HIT { background: #065f46; color: #6ee7b7; }
+    .MISS { background: #334155; color: #cbd5e1; }
+    .BYPASS { background: #7f1d1d; color: #fecaca; }
+    .smart { background: #4c1d95; color: #ddd6fe; }
+    .fast { background: #1e3a8a; color: #bfdbfe; }
+    .fb-yes { background: #9a3412; color: #fed7aa; }
+    table { width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 10px; overflow: hidden; font-size: 13px; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #334155; }
+    th { background: #0f172a; color: #94a3b8; font-size: 11px; text-transform: uppercase; }
+    button { background: #2563eb; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    button.danger { background: #dc2626; }
+    button.success { background: #059669; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <h1>Prism: LLM Gateway &amp; Semantic Cache</h1>
+      <div style="color:#94a3b8;font-size:13px;">Hot-Path Routing, Multi-Tenant Metering &amp; Semantic Cache Telemetry</div>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button class="danger" onclick="setHealth('openai', false)">Simulate OpenAI Outage</button>
+      <button class="success" onclick="setHealth('openai', true)">Restore OpenAI</button>
+      <button onclick="loadData()">Refresh</button>
+    </div>
+  </div>
+
+  <h2>Tenant Quotas, Budgets &amp; Cache Hit Rates</h2>
+  <div id="cards" class="grid"></div>
+
+  <h2>Recent Gateway Requests (Last 50)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Time (UTC)</th><th>Team</th><th>Req Model</th><th>Resolved</th>
+        <th>Provider</th><th>Tier</th><th>Cache</th><th>Fallback</th>
+        <th>Tokens</th><th>Cost (USD)</th><th>Latency</th><th>Status</th>
+      </tr>
+    </thead>
+    <tbody id="logs"></tbody>
+  </table>
+
+  <script>
+    async function setHealth(provider, healthy) {
+      await fetch('/api/admin/provider-health', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({provider, healthy})
+      });
+      loadData();
+    }
+
+    async function loadData() {
+      const res = await fetch('/api/usage');
+      const data = await res.json();
+      const cacheMap = data.cache_metrics || {};
+      const overall = cacheMap._overall || {hit_rate_pct: 0, hits: 0, total_lookups: 0};
+
+      const overallCard = `
+        <div class="card">
+          <div style="color:#94a3b8;font-size:12px;">OVERALL SEMANTIC CACHE HIT RATE</div>
+          <div class="metric">${overall.hit_rate_pct}%</div>
+          <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">${overall.hits} hits across ${overall.total_lookups} lookups</div>
+        </div>
+      `;
+
+      const tenantCards = data.tenants.map(t => {
+        const cm = cacheMap[t.virtual_key] || {hit_rate_pct: 0, hits: 0, misses: 0};
+        return `
+          <div class="card">
+            <strong>${t.team_name}</strong><br/>
+            <code style="font-size:11px;color:#94a3b8;">${t.virtual_key}</code>
+            <div style="margin-top:8px;font-size:13px;">
+              RPM Window: <strong>${t.active_rpm} / ${t.rpm_limit}</strong><br/>
+              Budget Used: <strong>$${t.spent_usd.toFixed(6)} / $${t.monthly_budget_usd.toFixed(4)}</strong><br/>
+              Tenant Cache Hit Rate: <strong>${cm.hit_rate_pct}%</strong>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('cards').innerHTML = overallCard + tenantCards;
+
+      document.getElementById('logs').innerHTML = data.recent_requests.map(r => `
+        <tr>
+          <td>${r.timestamp.split('T')[1].slice(0, 8)}</td>
+          <td>${r.team_name}</td>
+          <td>${r.requested_model}</td>
+          <td><code>${r.resolved_model}</code></td>
+          <td>${r.provider}</td>
+          <td><span class="pill ${r.difficulty}">${r.difficulty}</span></td>
+          <td><span class="pill ${r.cache_status}">${r.cache_status}</span></td>
+          <td>${r.fallback_used ? '<span class="pill fb-yes">YES</span>' : 'no'}</td>
+          <td>${r.prompt_tokens + r.completion_tokens}</td>
+          <td>$${r.cost_usd.toFixed(6)}</td>
+          <td>${r.latency_ms} ms</td>
+          <td>${r.status_code}${r.error_type ? ' (' + r.error_type + ')' : ''}</td>
+        </tr>
+      `).join('');
+    }
+    loadData();
+    setInterval(loadData, 3000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "gpt-4o-mini": { "provider": "openai", "input_per_1m": 0.15, "output_per_1m": 0.60 },
+  "gpt-4o": { "provider": "openai", "input_per_1m": 2.50, "output_per_1m": 10.00 },
+  "claude-3-5-haiku-latest": { "provider": "anthropic", "input_per_1m": 0.80, "output_per_1m": 4.00 },
+  "claude-3-5-sonnet-latest": { "provider": "anthropic", "input_per_1m": 3.00, "output_per_1m": 15.00 }
+}

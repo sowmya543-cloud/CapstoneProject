@@ -1,0 +1,24 @@
+services:
+  prism-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: prism-llm-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - PRISM_CONFIG_PATH=${PRISM_CONFIG_PATH:-data/gateway_config.sample.json}
+    volumes:
+      - prism_data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/openapi.json').read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  prism_data:

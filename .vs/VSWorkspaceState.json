@@ -1,0 +1,12 @@
+{
+  "ExpandedNodes": [
+    "",
+    "\\.venv",
+    "\\data",
+    "\\scripts",
+    "\\src",
+    "\\static"
+  ],
+  "SelectedNode": "\\src\\router.py",
+  "PreviewInSolutionExplorer": false
+}

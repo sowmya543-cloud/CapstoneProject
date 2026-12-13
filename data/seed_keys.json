@@ -1,0 +1,33 @@
+{
+  "tenants": [
+    {
+      "virtual_key": "sk-prism-demo-alpha",
+      "team_name": "Alpha Product Team",
+      "rpm_limit": 60,
+      "monthly_budget_usd": 25.00,
+      "allowed_models": [
+        "auto",
+        "fast",
+        "smart",
+        "gpt-4o-mini",
+        "gpt-4o",
+        "claude-3-5-haiku-latest",
+        "claude-3-5-sonnet-latest"
+      ]
+    },
+    {
+      "virtual_key": "sk-prism-demo-burst",
+      "team_name": "Burst Rate-Limit Test Team",
+      "rpm_limit": 5,
+      "monthly_budget_usd": 10.00,
+      "allowed_models": ["auto", "fast", "gpt-4o-mini", "claude-3-5-haiku-latest"]
+    },
+    {
+      "virtual_key": "sk-prism-demo-lowbudget",
+      "team_name": "Low Budget Cap Team",
+      "rpm_limit": 30,
+      "monthly_budget_usd": 0.0005,
+      "allowed_models": ["auto", "fast", "smart", "gpt-4o"]
+    }
+  ]
+}
