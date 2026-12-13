@@ -1,8 +1,14 @@
 import asyncio
 import time
 import httpx
+import os
 
-BASE_URL = "https://capstoneproject-v60y.onrender.com/"
+BASE_URL = os.getenv(
+    "PRISM_BASE_URL",
+    os.getenv("BASE_URL", "https://capstoneproject-v60y.onrender.com"),
+)
+
+#BASE_URL = "https://capstoneproject-v60y.onrender.com/"
 BURST_KEY = "Bearer sk-prism-demo-burst"  # Configured with rpm_limit = 5
 
 
