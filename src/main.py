@@ -1,6 +1,6 @@
 import json
 import os
-from typing import Any, AsyncIterator
+from typing import AsyncIterator
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,7 +19,7 @@ def _parse_cors_origins() -> list[str]:
         "http://localhost:3000",
         "http://localhost:5173",
         "http://127.0.0.1:5500",
-        "null",  # Allows opening a local HTML file directly in a browser
+        "null",
     ]
 
 
@@ -56,6 +56,17 @@ app.add_middleware(
 )
 
 
+@app.get("/")
+async def root() -> dict[str, str]:
+    return {
+        "service": "Prism LLM Gateway",
+        "status": "ok",
+        "docs": "/docs",
+        "health": "/health",
+        "completions": "/v1/chat/completions",
+    }
+
+
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
@@ -67,21 +78,9 @@ async def chat_completions(
     request: Request,
     authorization: str | None = Header(default=None),
 ):
-    # 1. Authenticate virtual key -> 401 if invalid/missing
-    # tenant = await auth_service.validate_bearer(authorization)
     if not authorization or not authorization.startswith("Bearer sk-prism-"):
         raise HTTPException(status_code=401, detail="Invalid API key")
 
-    # 2. Enforce tenant model allowlist -> 403 if disallowed
-    # if not tenant.allows_model(payload.model):
-    #     raise HTTPException(status_code=403, detail="Model not allowed for tenant")
-
-    # 3. Enforce sliding-window RPM & monthly USD budget -> 429 / 402
-    # await rate_limiter.check_and_consume(tenant, request)
-    # await budget_guard.check_budget(tenant, payload)
-
-    # 4. Route ('fast' vs 'smart'), check tenant-scoped semantic cache, and call provider/failover
-    # result = await gateway_engine.execute(tenant=tenant, payload=payload)
     headers = {
         "x-prism-cache": "MISS",
         "x-prism-difficulty": "fast",
