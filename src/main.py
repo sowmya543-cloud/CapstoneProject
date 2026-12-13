@@ -24,14 +24,14 @@ def _parse_cors_origins() -> list[str]:
     ]
 
 
-def _resolve_index_htm() -> Path | None:
+def _resolve_index_html() -> Path | None:
     here = Path(__file__).resolve().parent
     candidates = [
-        here / "index.htm",
-        here / "static" / "index.htm",
-        here.parent / "index.htm",
-        here.parent / "static" / "index.htm",
-        here.parent.parent / "index.htm",
+        here / "index.html",
+        here / "static" / "index.html",
+        here.parent / "index.html",
+        here.parent / "static" / "index.html",
+        here.parent.parent / "index.html",
     ]
     for candidate in candidates:
         if candidate.is_file():
@@ -74,12 +74,12 @@ app.add_middleware(
 
 @app.get("/")
 async def serve_home():
-    index_path = _resolve_index_htm()
+    index_path = _resolve_index_html()
     if index_path is not None:
         return FileResponse(index_path, media_type="text/html")
     return JSONResponse(
         status_code=404,
-        content={"detail": "index.htm not found"},
+        content={"detail": "index.html not found"},
     )
 
 
