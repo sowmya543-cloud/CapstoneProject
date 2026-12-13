@@ -2,13 +2,7 @@ import asyncio
 import httpx
 import os
 
-BASE_URL = os.getenv(
-    "PRISM_BASE_URL",
-    os.getenv("BASE_URL", "https://capstoneproject-v60y.onrender.com"),
-)
-
-
-#BASE_URL = "https://capstoneproject-v60y.onrender.com/"
+BASE_URL = "http://127.0.0.1:8000"
 ALPHA_KEY = "Bearer sk-prism-demo-alpha"
 BURST_KEY = "Bearer sk-prism-demo-burst"
 LOWBUDGET_KEY = "Bearer sk-prism-demo-lowbudget"
