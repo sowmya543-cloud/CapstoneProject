@@ -1,0 +1,1434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prism LLM Gateway — Interactive Client &amp; Demo Console</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    code, pre, .font-mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+    /* Subtle custom scrollbars for log and stream panels */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.55);
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased transition-colors duration-200">
+  <div id="app" class="min-h-screen flex flex-col">
+    <!-- Top Header Bar -->
+    <header class="sticky top-0 z-20 border-b border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-mono font-bold text-sm shadow-sm shrink-0">
+            P
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
+                Prism LLM Gateway Client
+              </h1>
+              <span id="mode-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                Live Fetch Mode
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
+              Interactive routing, semantic cache, tenant isolation, failover &amp; SSE testbench
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <!-- Simulation / Preview Mode Toggle -->
+          <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs font-medium cursor-pointer select-none hover:border-indigo-400 transition">
+            <input id="sim-mode-toggle" type="checkbox" class="rounded text-indigo-600 focus:ring-indigo-500" />
+            <span>Simulated Gateway Fallback</span>
+          </label>
+
+          <!-- Auto-fallback on CORS/Network failure -->
+          <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs font-medium cursor-pointer select-none hover:border-indigo-400 transition" title="Automatically simulate gateway behavior if browser CORS or network blocks a live request">
+            <input id="auto-fallback-toggle" type="checkbox" checked class="rounded text-indigo-600 focus:ring-indigo-500" />
+            <span>Auto-Fallback on CORS</span>
+          </label>
+
+          <!-- Dark / Light Theme Toggle -->
+          <button id="theme-toggle" type="button" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-medium transition p-3" aria-label="Toggle color theme">
+            <span id="theme-label">Dark UI</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <!-- Diagnostic / CORS Banner (hidden until triggered or in simulated mode) -->
+      <div id="diagnostic-banner" class="hidden rounded-2xl border p-4 text-sm transition-all">
+        <div class="flex items-start justify-between gap-4">
+          <div class="space-y-1 min-w-0">
+            <div id="diagnostic-title" class="font-semibold flex items-center gap-2"></div>
+            <p id="diagnostic-message" class="text-xs sm:text-sm opacity-90 break-words"></p>
+            <p id="diagnostic-hint" class="text-xs opacity-80 font-mono"></p>
+          </div>
+          <button id="dismiss-banner-btn" type="button" class="text-xs px-2.5 py-1 rounded-lg border border-current/20 hover:bg-black/5 dark:hover:bg-white/5 shrink-0">
+            Dismiss
+          </button>
+        </div>
+      </div>
+
+      <!-- Summary KPI Strip -->
+      <section aria-label="Session Telemetry Summary" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm">
+          <div class="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Requests</div>
+          <div id="stat-total" class="mt-1 text-xl font-bold font-mono">0</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm">
+          <div class="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">2xx Success</div>
+          <div id="stat-2xx" class="mt-1 text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400">0</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm">
+          <div class="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Cache HITs</div>
+          <div id="stat-hits" class="mt-1 text-xl font-bold font-mono text-indigo-600 dark:text-indigo-400">0</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm">
+          <div class="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Blocked / 4xx</div>
+          <div id="stat-4xx" class="mt-1 text-xl font-bold font-mono text-amber-600 dark:text-amber-400">0</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm">
+          <div class="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Avg Latency</div>
+          <div id="stat-latency" class="mt-1 text-xl font-bold font-mono">0 ms</div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm">
+          <div class="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Est. Cost (USD)</div>
+          <div id="stat-cost" class="mt-1 text-xl font-bold font-mono text-sky-600 dark:text-sky-400">$0.0000</div>
+        </div>
+      </section>
+
+      <!-- Demo Presets Bar -->
+      <section aria-label="One-Click Demo Presets" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-900 dark:text-white">One-Click Demo Presets</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Load and optionally run scenarios matching <code class="text-indigo-600 dark:text-indigo-400">smoke_test.py</code> &amp; <code class="text-indigo-600 dark:text-indigo-400">load_test.py</code>
+            </p>
+          </div>
+          <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+            <input id="auto-send-preset" type="checkbox" checked class="rounded text-indigo-600 focus:ring-indigo-500" />
+            <span>Auto-send on click</span>
+          </label>
+        </div>
+
+        <div id="presets-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-2.5">
+          <!-- Populated via JS -->
+        </div>
+      </section>
+
+      <!-- Main Builder & Inspection Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Left Column: Request Builder (5 cols on lg) -->
+        <section aria-label="Request Configuration" class="lg:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Request Builder</h2>
+            <span class="text-xs font-mono text-slate-400">POST /v1/chat/completions</span>
+          </div>
+
+          <!-- Base URL -->
+          <div class="space-y-1.5">
+            <label for="base-url-input" class="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              Gateway Base URL
+            </label>
+            <div class="flex gap-2">
+              <input
+                id="base-url-input"
+                type="url"
+                value="https://capstoneproject-v60y.onrender.com"
+                class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                placeholder="https://capstoneproject-v60y.onrender.com"
+              />
+              <button
+                id="reset-url-btn"
+                type="button"
+                class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0"
+                title="Reset to default Render deployment URL"
+              >
+                Default
+              </button>
+            </div>
+          </div>
+
+          <!-- API Key / Tenant Selector -->
+          <div class="space-y-1.5">
+            <label for="api-key-select" class="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              API Key / Tenant Profile
+            </label>
+            <select
+              id="api-key-select"
+              class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="sk-prism-demo-alpha">sk-prism-demo-alpha (Tenant Alpha — Standard)</option>
+              <option value="sk-prism-demo-burst">sk-prism-demo-burst (Tenant Burst — Restricted Models / Rate Test)</option>
+              <option value="sk-prism-demo-lowbudget">sk-prism-demo-lowbudget (Tenant LowBudget — Budget Cap)</option>
+              <option value="sk-invalid">sk-invalid (Unauthorized — Expect 401)</option>
+              <option value="__custom__">Custom Bearer Token...</option>
+            </select>
+            <input
+              id="custom-api-key-input"
+              type="text"
+              class="hidden mt-2 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              placeholder="sk-your-custom-key"
+            />
+          </div>
+
+          <!-- Model Selector -->
+          <div class="space-y-1.5">
+            <label for="model-select" class="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              Model / Routing Mode
+            </label>
+            <select
+              id="model-select"
+              class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="auto">auto (Difficulty Router: fast vs. smart)</option>
+              <option value="fast">fast (Low-latency / lightweight tier)</option>
+              <option value="smart">smart (High-reasoning tier)</option>
+              <option value="gpt-4o">gpt-4o (Allowlist / cost test)</option>
+            </select>
+          </div>
+
+          <!-- Toggles: bypass_cache & stream -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <label class="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 cursor-pointer select-none">
+              <div>
+                <div class="text-xs font-semibold">bypass_cache</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">Force fresh provider call</div>
+              </div>
+              <input id="bypass-cache-toggle" type="checkbox" class="h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500" />
+            </label>
+
+            <label class="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 cursor-pointer select-none">
+              <div>
+                <div class="text-xs font-semibold">stream (SSE)</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">Token-by-token events</div>
+              </div>
+              <input id="stream-toggle" type="checkbox" class="h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500" />
+            </label>
+          </div>
+
+          <!-- Prompt Input -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <label for="prompt-input" class="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                User Prompt
+              </label>
+              <span id="prompt-char-count" class="text-[11px] font-mono text-slate-400">0 chars</span>
+            </div>
+            <textarea
+              id="prompt-input"
+              rows="4"
+              class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              placeholder="Enter a prompt or pick a preset above..."
+            >What is the capital of Japan?</textarea>
+          </div>
+
+          <!-- Primary Actions -->
+          <div class="flex flex-wrap items-center gap-2.5 pt-1">
+            <button
+              id="send-btn"
+              type="button"
+              class="flex-1 min-w-[140px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-sm font-semibold shadow-sm transition cursor-pointer disabled:opacity-50"
+            >
+              <span id="send-btn-text">Send Request</span>
+            </button>
+            <button
+              id="stop-btn"
+              type="button"
+              disabled
+              class="px-3.5 py-2.5 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-xs font-semibold transition disabled:opacity-40 cursor-pointer"
+            >
+              Abort
+            </button>
+            <button
+              id="copy-curl-btn"
+              type="button"
+              class="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium transition cursor-pointer"
+              title="Copy equivalent curl command"
+            >
+              Copy cURL
+            </button>
+          </div>
+          <div id="copy-feedback" class="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono h-4"></div>
+        </section>
+
+        <!-- Right Column: Response Inspector, SSE Output & History (7 cols on lg) -->
+        <div class="lg:col-span-7 space-y-6">
+          <!-- Response & SSE Output Card -->
+          <section aria-label="Response and Stream Output" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 flex-wrap">
+                <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Response Inspector</h2>
+                <span id="status-pill" class="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                  IDLE
+                </span>
+                <span id="latency-badge" class="text-xs font-mono text-slate-500 dark:text-slate-400">
+                  — ms
+                </span>
+                <span id="sse-done-badge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                  [DONE] Received
+                </span>
+              </div>
+              <button
+                id="clear-output-btn"
+                type="button"
+                class="text-xs px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              >
+                Clear Output
+              </button>
+            </div>
+
+            <!-- x-prism-* & Key Response Headers Grid -->
+            <div>
+              <div class="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
+                Gateway Telemetry Headers (<code class="text-indigo-600 dark:text-indigo-400">x-prism-*</code> &amp; metadata)
+              </div>
+              <div id="headers-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
+                  <div class="text-[10px] font-mono text-slate-400">x-prism-difficulty</div>
+                  <div id="hdr-difficulty" class="text-xs font-mono font-semibold mt-0.5">—</div>
+                </div>
+                <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
+                  <div class="text-[10px] font-mono text-slate-400">x-prism-cache</div>
+                  <div id="hdr-cache" class="text-xs font-mono font-semibold mt-0.5">—</div>
+                </div>
+                <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
+                  <div class="text-[10px] font-mono text-slate-400">x-prism-cost-usd</div>
+                  <div id="hdr-cost" class="text-xs font-mono font-semibold mt-0.5">—</div>
+                </div>
+                <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
+                  <div class="text-[10px] font-mono text-slate-400">x-prism-provider</div>
+                  <div id="hdr-provider" class="text-xs font-mono font-semibold mt-0.5">—</div>
+                </div>
+                <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
+                  <div class="text-[10px] font-mono text-slate-400">x-prism-fallback</div>
+                  <div id="hdr-fallback" class="text-xs font-mono font-semibold mt-0.5">—</div>
+                </div>
+                <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
+                  <div class="text-[10px] font-mono text-slate-400">other x-prism-*</div>
+                  <div id="hdr-extra" class="text-xs font-mono font-semibold mt-0.5 truncate">—</div>
+                </div>
+              </div>
+              <details class="mt-2">
+                <summary class="text-xs text-slate-500 dark:text-slate-400 cursor-pointer hover:text-slate-700 dark:hover:text-slate-200 select-none">
+                  View all captured response headers
+                </summary>
+                <pre id="all-headers-pre" class="mt-2 p-3 rounded-xl bg-slate-950 text-slate-200 text-xs font-mono overflow-x-auto max-h-40">—</pre>
+              </details>
+            </div>
+
+            <!-- Assembled Content / SSE Stream Output -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Completion / SSE Stream Output
+                </span>
+                <span id="chunk-counter" class="text-[11px] font-mono text-slate-400">0 chunks</span>
+              </div>
+              <pre
+                id="response-body-pre"
+                class="p-3.5 rounded-xl bg-slate-950 text-slate-100 text-xs sm:text-[13px] font-mono whitespace-pre-wrap break-words min-h-[150px] max-h-[320px] overflow-y-auto border border-slate-800"
+              >Ready. Select a demo preset or click "Send Request" to inspect live gateway responses.</pre>
+            </div>
+          </section>
+
+          <!-- Chronological Request History Log -->
+          <section aria-label="Request History Log" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Chronological Request Log</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                  Click any entry to reload its response &amp; headers into the inspector
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button
+                  id="export-log-btn"
+                  type="button"
+                  class="text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                >
+                  Export JSON
+                </button>
+                <button
+                  id="clear-log-btn"
+                  type="button"
+                  class="text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                >
+                  Clear Log
+                </button>
+              </div>
+            </div>
+
+            <div id="history-list" class="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+              <div id="history-empty" class="text-center py-8 text-xs text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+                No requests recorded yet in this session.
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    /**
+     * Prism LLM Gateway Interactive Client
+     * Supports real fetch() / ReadableStream SSE against the gateway,
+     * CORS/network diagnostic feedback, and a stateful simulated gateway
+     * so demos remain smooth even if CORS blocks browser requests or Render sleeps.
+     */
+    (function () {
+      const DEFAULT_BASE_URL = "https://capstoneproject-v60y.onrender.com";
+
+      const PRESETS = [
+        {
+          id: "simple-fast",
+          label: "1. Simple Fast Query",
+          badge: "fast • MISS",
+          key: "sk-prism-demo-alpha",
+          model: "auto",
+          bypassCache: false,
+          stream: false,
+          prompt: "What is the capital of Japan?",
+          type: "single"
+        },
+        {
+          id: "paraphrase-hit",
+          label: "2. Paraphrase Cache HIT",
+          badge: "HIT • $0.00",
+          key: "sk-prism-demo-alpha",
+          model: "auto",
+          bypassCache: false,
+          stream: false,
+          prompt: "What is Japan's capital city?",
+          type: "single"
+        },
+        {
+          id: "cross-tenant",
+          label: "3. Cross-Tenant Isolation",
+          badge: "BURST • MISS",
+          key: "sk-prism-demo-burst",
+          model: "auto",
+          bypassCache: false,
+          stream: false,
+          prompt: "What is Japan's capital city?",
+          type: "single"
+        },
+        {
+          id: "hard-reasoning",
+          label: "4. Hard Reasoning",
+          badge: "smart tier",
+          key: "sk-prism-demo-alpha",
+          model: "auto",
+          bypassCache: false,
+          stream: false,
+          prompt: "Prove P != NP.",
+          type: "single"
+        },
+        {
+          id: "provider-failover",
+          label: "5. Provider Failover",
+          badge: "anthropic",
+          key: "sk-prism-demo-alpha",
+          model: "fast",
+          bypassCache: true,
+          stream: false,
+          prompt: "SIMULATE_FAILOVER: verify backup provider.",
+          type: "single"
+        },
+        {
+          id: "sse-stream",
+          label: "6. SSE Stream",
+          badge: "SSE • [DONE]",
+          key: "sk-prism-demo-alpha",
+          model: "fast",
+          bypassCache: true,
+          stream: true,
+          prompt: "Stream tokens immediately without buffering.",
+          type: "single"
+        },
+        {
+          id: "invalid-key-401",
+          label: "7. Invalid Key (401)",
+          badge: "401 Auth",
+          key: "sk-invalid",
+          model: "fast",
+          bypassCache: false,
+          stream: false,
+          prompt: "hi",
+          type: "single"
+        },
+        {
+          id: "disallowed-403",
+          label: "8. Disallowed Model (403)",
+          badge: "403 Policy",
+          key: "sk-prism-demo-burst",
+          model: "gpt-4o",
+          bypassCache: false,
+          stream: false,
+          prompt: "hi",
+          type: "single"
+        },
+        {
+          id: "concurrency-burst",
+          label: "9. Concurrency Burst (25x)",
+          badge: "Burst • 429s",
+          key: "sk-prism-demo-burst",
+          model: "fast",
+          bypassCache: true,
+          stream: false,
+          prompt: "Burst probe for sliding-window rate guard.",
+          type: "burst",
+          burstCount: 25
+        }
+      ];
+
+      // Session state
+      const state = {
+        history: [],
+        activeController: null,
+        isBusy: false,
+        // Simulated gateway state (tenant-scoped cache, rate counters, budgets)
+        sim: {
+          cache: new Map(), // key: `${tenant}::${normalizedTopic}` -> response text
+          tenantTimestamps: new Map(), // tenant -> array of ms timestamps
+          tenantSpend: new Map([
+            ["sk-prism-demo-alpha", 0.012],
+            ["sk-prism-demo-burst", 0.004],
+            ["sk-prism-demo-lowbudget", 0.046]
+          ])
+        }
+      };
+
+      // DOM element references
+      const el = {
+        simModeToggle: document.getElementById("sim-mode-toggle"),
+        autoFallbackToggle: document.getElementById("auto-fallback-toggle"),
+        modeBadge: document.getElementById("mode-badge"),
+        themeToggle: document.getElementById("theme-toggle"),
+        themeLabel: document.getElementById("theme-label"),
+        banner: document.getElementById("diagnostic-banner"),
+        bannerTitle: document.getElementById("diagnostic-title"),
+        bannerMessage: document.getElementById("diagnostic-message"),
+        bannerHint: document.getElementById("diagnostic-hint"),
+        dismissBannerBtn: document.getElementById("dismiss-banner-btn"),
+        presetsGrid: document.getElementById("presets-grid"),
+        autoSendPreset: document.getElementById("auto-send-preset"),
+        baseUrlInput: document.getElementById("base-url-input"),
+        resetUrlBtn: document.getElementById("reset-url-btn"),
+        apiKeySelect: document.getElementById("api-key-select"),
+        customApiKeyInput: document.getElementById("custom-api-key-input"),
+        modelSelect: document.getElementById("model-select"),
+        bypassCacheToggle: document.getElementById("bypass-cache-toggle"),
+        streamToggle: document.getElementById("stream-toggle"),
+        promptInput: document.getElementById("prompt-input"),
+        promptCharCount: document.getElementById("prompt-char-count"),
+        sendBtn: document.getElementById("send-btn"),
+        sendBtnText: document.getElementById("send-btn-text"),
+        stopBtn: document.getElementById("stop-btn"),
+        copyCurlBtn: document.getElementById("copy-curl-btn"),
+        copyFeedback: document.getElementById("copy-feedback"),
+        statusPill: document.getElementById("status-pill"),
+        latencyBadge: document.getElementById("latency-badge"),
+        sseDoneBadge: document.getElementById("sse-done-badge"),
+        clearOutputBtn: document.getElementById("clear-output-btn"),
+        hdrDifficulty: document.getElementById("hdr-difficulty"),
+        hdrCache: document.getElementById("hdr-cache"),
+        hdrCost: document.getElementById("hdr-cost"),
+        hdrProvider: document.getElementById("hdr-provider"),
+        hdrFallback: document.getElementById("hdr-fallback"),
+        hdrExtra: document.getElementById("hdr-extra"),
+        allHeadersPre: document.getElementById("all-headers-pre"),
+        responseBodyPre: document.getElementById("response-body-pre"),
+        chunkCounter: document.getElementById("chunk-counter"),
+        historyList: document.getElementById("history-list"),
+        historyEmpty: document.getElementById("history-empty"),
+        exportLogBtn: document.getElementById("export-log-btn"),
+        clearLogBtn: document.getElementById("clear-log-btn"),
+        statTotal: document.getElementById("stat-total"),
+        stat2xx: document.getElementById("stat-2xx"),
+        statHits: document.getElementById("stat-hits"),
+        stat4xx: document.getElementById("stat-4xx"),
+        statLatency: document.getElementById("stat-latency"),
+        statCost: document.getElementById("stat-cost")
+      };
+
+      // Initialize theme (respects system preference or saved choice)
+      function initTheme() {
+        const saved = localStorage.getItem("prism_client_theme");
+        const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        const isDark = saved ? saved === "dark" : prefersDark;
+        applyTheme(isDark);
+      }
+
+      function applyTheme(isDark) {
+        document.documentElement.classList.toggle("dark", isDark);
+        el.themeLabel.textContent = isDark ? "Light UI" : "Dark UI";
+        localStorage.setItem("prism_client_theme", isDark ? "dark" : "light");
+      }
+
+      function getEffectiveApiKey() {
+        if (el.apiKeySelect.value === "__custom__") {
+          return el.customApiKeyInput.value.trim() || "sk-invalid";
+        }
+        return el.apiKeySelect.value;
+      }
+
+      function getNormalizedBaseUrl() {
+        const raw = (el.baseUrlInput.value || DEFAULT_BASE_URL).trim();
+        return raw.replace(/\/+$/, "");
+      }
+
+      function updatePromptCount() {
+        el.promptCharCount.textContent = `${el.promptInput.value.length} chars`;
+      }
+
+      function updateModeBadge() {
+        const sim = el.simModeToggle.checked;
+        if (sim) {
+          el.modeBadge.className =
+            "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-200 dark:border-amber-800";
+          el.modeBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Simulated Gateway Mode`;
+        } else {
+          el.modeBadge.className =
+            "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800";
+          el.modeBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Live Fetch Mode`;
+        }
+      }
+
+      function showDiagnostic(kind, title, message, hint) {
+        el.banner.classList.remove("hidden");
+        if (kind === "error") {
+          el.banner.className =
+            "rounded-2xl border p-4 text-sm bg-rose-50 text-rose-900 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800";
+        } else if (kind === "warn") {
+          el.banner.className =
+            "rounded-2xl border p-4 text-sm bg-amber-50 text-amber-950 border-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800";
+        } else {
+          el.banner.className =
+            "rounded-2xl border p-4 text-sm bg-sky-50 text-sky-950 border-sky-200 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-800";
+        }
+        el.bannerTitle.textContent = title;
+        el.bannerMessage.textContent = message;
+        el.bannerHint.textContent = hint || "";
+      }
+
+      function hideDiagnostic() {
+        el.banner.classList.add("hidden");
+      }
+
+      function setBusy(busy) {
+        state.isBusy = busy;
+        el.sendBtn.disabled = busy;
+        el.stopBtn.disabled = !busy;
+        el.sendBtnText.textContent = busy ? "Sending..." : "Send Request";
+      }
+
+      function setStatusPill(code, labelText) {
+        el.sseDoneBadge.classList.add("hidden");
+        if (!code) {
+          el.statusPill.className =
+            "px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300";
+          el.statusPill.textContent = labelText || "IDLE";
+          return;
+        }
+        if (code >= 200 && code < 300) {
+          el.statusPill.className =
+            "px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300";
+        } else if (code === 429 || code === 402) {
+          el.statusPill.className =
+            "px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300";
+        } else {
+          el.statusPill.className =
+            "px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300";
+        }
+        el.statusPill.textContent = `${code} ${labelText || ""}`.trim();
+      }
+
+      function renderHeadersInspector(headersObj) {
+        const lowerMap = {};
+        Object.entries(headersObj || {}).forEach(([k, v]) => {
+          lowerMap[k.toLowerCase()] = String(v);
+        });
+
+        el.hdrDifficulty.textContent = lowerMap["x-prism-difficulty"] || "—";
+        el.hdrCache.textContent = lowerMap["x-prism-cache"] || "—";
+        el.hdrCost.textContent = lowerMap["x-prism-cost-usd"] !== undefined ? `$${lowerMap["x-prism-cost-usd"]}` : "—";
+        el.hdrProvider.textContent = lowerMap["x-prism-provider"] || "—";
+        el.hdrFallback.textContent = lowerMap["x-prism-fallback"] || "—";
+
+        const primaryKeys = new Set([
+          "x-prism-difficulty",
+          "x-prism-cache",
+          "x-prism-cost-usd",
+          "x-prism-provider",
+          "x-prism-fallback"
+        ]);
+        const extraPairs = Object.entries(lowerMap)
+          .filter(([k]) => k.startsWith("x-prism-") && !primaryKeys.has(k))
+          .map(([k, v]) => `${k.replace("x-prism-", "")}:${v}`);
+        el.hdrExtra.textContent = extraPairs.length ? extraPairs.join(", ") : "—";
+
+        el.allHeadersPre.textContent = Object.keys(lowerMap).length
+          ? JSON.stringify(lowerMap, null, 2)
+          : "No response headers captured.";
+      }
+
+      function resetInspectorForRequest() {
+        setStatusPill(null, "SENDING");
+        el.latencyBadge.textContent = "measuring...";
+        el.chunkCounter.textContent = "0 chunks";
+        el.responseBodyPre.textContent = "";
+        renderHeadersInspector({});
+      }
+
+      // Render one-click preset buttons
+      function renderPresets() {
+        el.presetsGrid.innerHTML = "";
+        PRESETS.forEach((preset) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className =
+            "text-left p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 hover:border-indigo-400 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/30 transition flex flex-col justify-between gap-1.5 cursor-pointer";
+          btn.innerHTML = `
+            <span class="text-xs font-semibold text-slate-900 dark:text-white leading-snug">${escapeHtml(preset.label)}</span>
+            <span class="inline-block self-start px-2 py-0.5 rounded-md text-[10px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-400">
+              ${escapeHtml(preset.badge)}
+            </span>
+          `;
+          btn.addEventListener("click", () => applyPreset(preset));
+          el.presetsGrid.appendChild(btn);
+        });
+      }
+
+      function applyPreset(preset) {
+        // Select matching option or custom
+        const knownKeys = ["sk-prism-demo-alpha", "sk-prism-demo-burst", "sk-prism-demo-lowbudget", "sk-invalid"];
+        if (knownKeys.includes(preset.key)) {
+          el.apiKeySelect.value = preset.key;
+          el.customApiKeyInput.classList.add("hidden");
+        } else {
+          el.apiKeySelect.value = "__custom__";
+          el.customApiKeyInput.classList.remove("hidden");
+          el.customApiKeyInput.value = preset.key;
+        }
+
+        el.modelSelect.value = preset.model;
+        el.bypassCacheToggle.checked = Boolean(preset.bypassCache);
+        el.streamToggle.checked = Boolean(preset.stream);
+        el.promptInput.value = preset.prompt;
+        updatePromptCount();
+
+        if (el.autoSendPreset.checked) {
+          if (preset.type === "burst") {
+            runConcurrencyBurst(preset.burstCount || 25);
+          } else {
+            executeSingleRequest();
+          }
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      // Semantic equivalence helper for simulated cache
+      function canonicalSemanticTopic(prompt) {
+        const cleaned = prompt.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+        if (
+          cleaned.includes("capital") &&
+          cleaned.includes("japan")
+        ) {
+          return "japan_capital_city";
+        }
+        return `exact:${cleaned}`;
+      }
+
+      function classifyDifficulty(model, prompt) {
+        if (model === "fast" || model === "smart" || model === "gpt-4o") {
+          return model === "gpt-4o" ? "smart" : model;
+        }
+        const hardSignals = /\b(prove|p\s*!=\s*np|deadlock|big-o|complexity|distributed|derivation|architecture|algorithm)\b/i;
+        return hardSignals.test(prompt) || prompt.length > 90 ? "smart" : "fast";
+      }
+
+      /**
+       * Simulated Gateway Execution (used when Simulated Mode is enabled,
+       * or automatically if a real browser fetch fails due to CORS/network error).
+       */
+      async function executeSimulatedRequest(payload, apiKey, signal, onStreamChunk) {
+        const delay = (ms) =>
+          new Promise((resolve, reject) => {
+            const t = setTimeout(resolve, ms);
+            signal.addEventListener("abort", () => {
+              clearTimeout(t);
+              reject(new DOMException("Aborted", "AbortError"));
+            }, { once: true });
+          });
+
+        const start = performance.now();
+        await delay(90 + Math.random() * 110);
+
+        // 1. Auth check (401)
+        if (!apiKey || apiKey === "sk-invalid" || !apiKey.startsWith("sk-")) {
+          return {
+            status: 401,
+            statusText: "Unauthorized",
+            latencyMs: Math.round(performance.now() - start),
+            headers: {
+              "content-type": "application/json",
+              "x-prism-request-id": "sim-" + Math.random().toString(36).slice(2, 8)
+            },
+            bodyText: JSON.stringify({ error: { message: "Invalid virtual API key", type: "authentication_error", code: 401 } }, null, 2),
+            sseChunks: [],
+            doneReceived: false,
+            simulated: true
+          };
+        }
+
+        // 2. Allowlist check for burst tenant (403)
+        if (apiKey === "sk-prism-demo-burst" && payload.model === "gpt-4o") {
+          return {
+            status: 403,
+            statusText: "Forbidden",
+            latencyMs: Math.round(performance.now() - start),
+            headers: {
+              "content-type": "application/json",
+              "x-prism-provider": "policy-guard",
+              "x-prism-request-id": "sim-" + Math.random().toString(36).slice(2, 8)
+            },
+            bodyText: JSON.stringify({ error: { message: "Model 'gpt-4o' is not allowlisted for tenant 'burst'", type: "permission_error", code: 403 } }, null, 2),
+            sseChunks: [],
+            doneReceived: false,
+            simulated: true
+          };
+        }
+
+        // 3. Budget check for lowbudget tenant (402)
+        if (apiKey === "sk-prism-demo-lowbudget") {
+          const spent = state.sim.tenantSpend.get(apiKey) || 0;
+          const reqCost = payload.model === "gpt-4o" ? 0.015 : 0.002;
+          if (spent + reqCost > 0.05) {
+            return {
+              status: 402,
+              statusText: "Payment Required",
+              latencyMs: Math.round(performance.now() - start),
+              headers: {
+                "content-type": "application/json",
+                "x-prism-budget-remaining-usd": "0.0000",
+                "x-prism-request-id": "sim-" + Math.random().toString(36).slice(2, 8)
+              },
+              bodyText: JSON.stringify({ error: { message: "Monthly USD budget exhausted ($0.05 cap)", type: "budget_exceeded", code: 402 } }, null, 2),
+              sseChunks: [],
+              doneReceived: false,
+              simulated: true
+            };
+          }
+          state.sim.tenantSpend.set(apiKey, spent + reqCost);
+        }
+
+        // 4. Sliding window rate check (simulated 5 RPM for burst key during bursts)
+        const now = Date.now();
+        const historyArr = (state.sim.tenantTimestamps.get(apiKey) || []).filter((ts) => now - ts < 60000);
+        const rpmCap = apiKey === "sk-prism-demo-burst" ? 5 : 60;
+        if (historyArr.length >= rpmCap) {
+          return {
+            status: 429,
+            statusText: "Too Many Requests",
+            latencyMs: Math.round(performance.now() - start),
+            headers: {
+              "content-type": "application/json",
+              "retry-after": "12",
+              "x-prism-rate-limit-remaining": "0",
+              "x-prism-request-id": "sim-" + Math.random().toString(36).slice(2, 8)
+            },
+            bodyText: JSON.stringify({ error: { message: `Rate limit exceeded (${rpmCap} RPM window)`, type: "rate_limit_error", code: 429 } }, null, 2),
+            sseChunks: [],
+            doneReceived: false,
+            simulated: true
+          };
+        }
+        historyArr.push(now);
+        state.sim.tenantTimestamps.set(apiKey, historyArr);
+
+        const userPrompt = (payload.messages && payload.messages[0] && payload.messages[0].content) || "";
+        const difficulty = classifyDifficulty(payload.model, userPrompt);
+        const isFailover = /SIMULATE_FAILOVER/i.test(userPrompt);
+        const topicKey = `${apiKey}::${canonicalSemanticTopic(userPrompt)}`;
+
+        let cacheStatus = "MISS";
+        let answerText = "";
+        let costUsd = difficulty === "smart" ? 0.0045 : 0.0004;
+        let provider = isFailover ? "anthropic" : (difficulty === "smart" ? "openai" : "groq");
+        const fallbackFlag = isFailover ? "true" : "false";
+
+        if (!payload.bypass_cache && !isFailover && state.sim.cache.has(topicKey)) {
+          cacheStatus = "HIT";
+          costUsd = 0.0;
+          answerText = state.sim.cache.get(topicKey);
+        } else {
+          if (isFailover) {
+            answerText = "[Failover -> Anthropic Claude] Primary provider outage detected; seamlessly served via secondary provider.";
+          } else if (canonicalSemanticTopic(userPrompt) === "japan_capital_city") {
+            answerText = "The capital of Japan is Tokyo.";
+          } else if (/prove p\s*!=\s*np/i.test(userPrompt)) {
+            answerText = "P != NP remains one of computer science's central open problems; a proof would resolve whether every efficiently verifiable problem is also efficiently solvable.";
+          } else {
+            answerText = `[Simulated ${difficulty.toUpperCase()} tier via ${provider}] Processed prompt: "${userPrompt}"`;
+          }
+          if (!payload.bypass_cache && !isFailover) {
+            state.sim.cache.set(topicKey, answerText);
+          }
+        }
+
+        const headers = {
+          "content-type": payload.stream ? "text/event-stream" : "application/json",
+          "x-prism-difficulty": difficulty,
+          "x-prism-cache": cacheStatus,
+          "x-prism-cost-usd": costUsd.toFixed(4),
+          "x-prism-provider": provider,
+          "x-prism-fallback": fallbackFlag,
+          "x-prism-request-id": "sim-" + Math.random().toString(36).slice(2, 8)
+        };
+
+        if (payload.stream) {
+          const words = answerText.split(" ");
+          const sseLines = [];
+          for (let i = 0; i < words.length; i++) {
+            await delay(45);
+            const piece = (i === 0 ? "" : " ") + words[i];
+            const chunkObj = {
+              id: "chatcmpl-sim",
+              object: "chat.completion.chunk",
+              choices: [{ index: 0, delta: { content: piece }, finish_reason: null }]
+            };
+            const line = `data: ${JSON.stringify(chunkObj)}`;
+            sseLines.push(line);
+            if (onStreamChunk) onStreamChunk(piece, line, sseLines.length);
+          }
+          await delay(35);
+          const doneLine = "data: [DONE]";
+          sseLines.push(doneLine);
+          if (onStreamChunk) onStreamChunk("", doneLine, sseLines.length);
+
+          return {
+            status: 200,
+            statusText: "OK",
+            latencyMs: Math.round(performance.now() - start),
+            headers,
+            bodyText: answerText,
+            sseChunks: sseLines,
+            doneReceived: true,
+            simulated: true
+          };
+        }
+
+        const completionJson = {
+          id: "chatcmpl-sim-" + Math.random().toString(36).slice(2, 7),
+          object: "chat.completion",
+          model: payload.model,
+          choices: [{ index: 0, message: { role: "assistant", content: answerText }, finish_reason: "stop" }]
+        };
+
+        return {
+          status: 200,
+          statusText: "OK",
+          latencyMs: Math.round(performance.now() - start),
+          headers,
+          bodyText: JSON.stringify(completionJson, null, 2),
+          sseChunks: [],
+          doneReceived: false,
+          simulated: true
+        };
+      }
+
+      /**
+       * Real HTTP / SSE Fetch against the Prism LLM Gateway.
+       */
+      async function executeLiveFetch(payload, apiKey, signal, onStreamChunk) {
+        const url = `${getNormalizedBaseUrl()}/v1/chat/completions`;
+        const start = performance.now();
+
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            "Accept": payload.stream ? "text/event-stream" : "application/json"
+          },
+          body: JSON.stringify(payload),
+          signal
+        });
+
+        const headersObj = {};
+        response.headers.forEach((value, key) => {
+          headersObj[key.toLowerCase()] = value;
+        });
+
+        if (payload.stream && response.ok && response.body) {
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          let assembledText = "";
+          const sseChunks = [];
+          let doneReceived = false;
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const parts = buffer.split("\n");
+            buffer = parts.pop() || "";
+
+            for (const rawLine of parts) {
+              const line = rawLine.trim();
+              if (!line.startsWith("data:")) continue;
+              const dataPart = line.slice(5).trim();
+              sseChunks.push(`data: ${dataPart}`);
+
+              if (dataPart === "[DONE]") {
+                doneReceived = true;
+                if (onStreamChunk) onStreamChunk("", "data: [DONE]", sseChunks.length);
+              } else {
+                try {
+                  const parsed = JSON.parse(dataPart);
+                  const delta =
+                    parsed?.choices?.[0]?.delta?.content ??
+                    parsed?.choices?.[0]?.message?.content ??
+                    "";
+                  assembledText += delta;
+                  if (onStreamChunk) onStreamChunk(delta, `data: ${dataPart}`, sseChunks.length);
+                } catch {
+                  assembledText += dataPart + "\n";
+                  if (onStreamChunk) onStreamChunk(dataPart, `data: ${dataPart}`, sseChunks.length);
+                }
+              }
+            }
+          }
+
+          return {
+            status: response.status,
+            statusText: response.statusText,
+            latencyMs: Math.round(performance.now() - start),
+            headers: headersObj,
+            bodyText: assembledText || sseChunks.join("\n"),
+            sseChunks,
+            doneReceived,
+            simulated: false
+          };
+        }
+
+        const rawText = await response.text();
+        let prettyBody = rawText;
+        try {
+          prettyBody = JSON.stringify(JSON.parse(rawText), null, 2);
+        } catch {
+          // Keep plain text as-is
+        }
+
+        return {
+          status: response.status,
+          statusText: response.statusText,
+          latencyMs: Math.round(performance.now() - start),
+          headers: headersObj,
+          bodyText: prettyBody,
+          sseChunks: [],
+          doneReceived: false,
+          simulated: false
+        };
+      }
+
+      async function runRequest(customOverrides = null, silent = false) {
+        const apiKey = customOverrides?.apiKey ?? getEffectiveApiKey();
+        const model = customOverrides?.model ?? el.modelSelect.value;
+        const bypassCache = customOverrides?.bypassCache ?? el.bypassCacheToggle.checked;
+        const stream = customOverrides?.stream ?? el.streamToggle.checked;
+        const prompt = customOverrides?.prompt ?? el.promptInput.value;
+
+        const payload = {
+          model,
+          messages: [{ role: "user", content: prompt }],
+          bypass_cache: bypassCache,
+          stream
+        };
+
+        const controller = new AbortController();
+        state.activeController = controller;
+
+        if (!silent) {
+          resetInspectorForRequest();
+        }
+
+        let assembledStreamText = "";
+        const handleStreamChunk = (deltaText, _rawLine, count) => {
+          if (silent) return;
+          assembledStreamText += deltaText;
+          el.responseBodyPre.textContent = assembledStreamText;
+          el.chunkCounter.textContent = `${count} chunks`;
+          if (_rawLine === "data: [DONE]") {
+            el.sseDoneBadge.classList.remove("hidden");
+          }
+          el.responseBodyPre.scrollTop = el.responseBodyPre.scrollHeight;
+        };
+
+        let result;
+        const forceSim = el.simModeToggle.checked;
+
+        try {
+          if (forceSim) {
+            result = await executeSimulatedRequest(payload, apiKey, controller.signal, handleStreamChunk);
+          } else {
+            try {
+              result = await executeLiveFetch(payload, apiKey, controller.signal, handleStreamChunk);
+              if (!silent) hideDiagnostic();
+            } catch (fetchErr) {
+              if (fetchErr.name === "AbortError") throw fetchErr;
+              const isCorsOrNetwork = fetchErr instanceof TypeError;
+              if (el.autoFallbackToggle.checked) {
+                showDiagnostic(
+                  "warn",
+                  "Live Browser Fetch Blocked (CORS / Network) — Using Simulated Gateway Fallback",
+                  `Could not complete browser fetch to ${getNormalizedBaseUrl()}/v1/chat/completions (${fetchErr.message}). Rendered stateful simulated gateway response so your demo flow continues seamlessly.`,
+                  "Tip: If testing live Render APIs from a browser, ensure the FastAPI gateway enables CORSMiddleware for your origin, or run curl/pytest from CLI."
+                );
+                result = await executeSimulatedRequest(payload, apiKey, controller.signal, handleStreamChunk);
+              } else {
+                showDiagnostic(
+                  "error",
+                  isCorsOrNetwork ? "CORS or Network Fetch Error" : "Request Failed",
+                  `${fetchErr.message} while calling ${getNormalizedBaseUrl()}/v1/chat/completions.`,
+                  "Enable 'Auto-Fallback on CORS' or 'Simulated Gateway Fallback' to preview responses locally."
+                );
+                throw fetchErr;
+              }
+            }
+          }
+        } catch (err) {
+          if (err.name === "AbortError") {
+            if (!silent) {
+              setStatusPill(null, "ABORTED");
+              el.latencyBadge.textContent = "aborted";
+              el.responseBodyPre.textContent = "Request aborted by user.";
+            }
+            return null;
+          }
+          if (!silent) {
+            setStatusPill(null, "ERR");
+            el.responseBodyPre.textContent = `Error: ${err.message}`;
+          }
+          return null;
+        } finally {
+          state.activeController = null;
+        }
+
+        const entry = {
+          id: "req-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+          timestamp: new Date().toLocaleTimeString(),
+          baseUrl: getNormalizedBaseUrl(),
+          apiKey,
+          payload,
+          ...result
+        };
+
+        state.history.unshift(entry);
+        updateStats();
+        renderHistory();
+
+        if (!silent) {
+          displayHistoryEntry(entry);
+        }
+
+        return entry;
+      }
+
+      function displayHistoryEntry(entry) {
+        setStatusPill(entry.status, entry.statusText);
+        el.latencyBadge.textContent = `${entry.latencyMs} ms${entry.simulated ? " (sim)" : ""}`;
+        renderHeadersInspector(entry.headers);
+
+        if (entry.payload?.stream && entry.sseChunks?.length) {
+          el.chunkCounter.textContent = `${entry.sseChunks.length} chunks`;
+          if (entry.doneReceived) {
+            el.sseDoneBadge.classList.remove("hidden");
+          }
+          el.responseBodyPre.textContent =
+            entry.bodyText + "\n\n--- SSE Frames ---\n" + entry.sseChunks.join("\n");
+        } else {
+          el.chunkCounter.textContent = entry.payload?.stream ? "0 chunks" : "JSON / Text";
+          el.responseBodyPre.textContent = entry.bodyText;
+        }
+      }
+
+      async function executeSingleRequest() {
+        if (state.isBusy) return;
+        setBusy(true);
+        try {
+          await runRequest(null, false);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      async function runConcurrencyBurst(count = 25) {
+        if (state.isBusy) return;
+        setBusy(true);
+        resetInspectorForRequest();
+        el.responseBodyPre.textContent = `Dispatching ${count} concurrent requests against ${getNormalizedBaseUrl()}...\n`;
+
+        const start = performance.now();
+        try {
+          const tasks = Array.from({ length: count }, (_v, idx) =>
+            runRequest(
+              {
+                prompt: `${el.promptInput.value} [#${idx + 1}]`,
+                stream: false
+              },
+              true
+            )
+          );
+          const results = await Promise.all(tasks);
+          const valid = results.filter(Boolean);
+          const counts = {};
+          valid.forEach((r) => {
+            counts[r.status] = (counts[r.status] || 0) + 1;
+          });
+          const elapsed = Math.round(performance.now() - start);
+          setStatusPill(200, `BURST (${valid.length}/${count})`);
+          el.latencyBadge.textContent = `${elapsed} ms total`;
+          el.responseBodyPre.textContent =
+            `Concurrency Burst Complete (${count} requests in ${elapsed} ms)\n` +
+            `Status Breakdown: ${JSON.stringify(counts, null, 2)}\n` +
+            `See Chronological Request Log below for individual responses.`;
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      function updateStats() {
+        const total = state.history.length;
+        const okCount = state.history.filter((h) => h.status >= 200 && h.status < 300).length;
+        const hitCount = state.history.filter((h) => (h.headers?.["x-prism-cache"] || "").toUpperCase() === "HIT").length;
+        const blockedCount = state.history.filter((h) => h.status >= 400 && h.status < 500).length;
+        const avgMs = total
+          ? Math.round(state.history.reduce((acc, h) => acc + (h.latencyMs || 0), 0) / total)
+          : 0;
+        const totalCost = state.history.reduce((acc, h) => {
+          const c = parseFloat(h.headers?.["x-prism-cost-usd"] || "0");
+          return acc + (Number.isNaN(c) ? 0 : c);
+        }, 0);
+
+        el.statTotal.textContent = String(total);
+        el.stat2xx.textContent = String(okCount);
+        el.statHits.textContent = String(hitCount);
+        el.stat4xx.textContent = String(blockedCount);
+        el.statLatency.textContent = `${avgMs} ms`;
+        el.statCost.textContent = `$${totalCost.toFixed(4)}`;
+      }
+
+      function renderHistory() {
+        if (!state.history.length) {
+          el.historyList.innerHTML = "";
+          el.historyList.appendChild(el.historyEmpty);
+          el.historyEmpty.classList.remove("hidden");
+          return;
+        }
+
+        el.historyList.innerHTML = "";
+        state.history.forEach((item) => {
+          const cacheHdr = item.headers?.["x-prism-cache"];
+          const diffHdr = item.headers?.["x-prism-difficulty"];
+          const row = document.createElement("button");
+          row.type = "button";
+          row.className =
+            "w-full text-left p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-indigo-400 bg-slate-50/60 dark:bg-slate-800/40 transition flex items-center justify-between gap-3 cursor-pointer";
+
+          const statusColor =
+            item.status >= 200 && item.status < 300
+              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+              : item.status === 429 || item.status === 402
+              ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+              : "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300";
+
+          const promptPreview = item.payload?.messages?.[0]?.content || "";
+
+          row.innerHTML = `
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-2 py-0.5 rounded font-mono text-[11px] font-semibold ${statusColor}">${item.status}</span>
+                <span class="text-[11px] font-mono text-slate-400">${escapeHtml(item.timestamp)}</span>
+                <span class="text-[11px] font-mono text-indigo-600 dark:text-indigo-400">${escapeHtml(item.payload?.model || "")}</span>
+                ${diffHdr ? `<span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700/70">${escapeHtml(diffHdr)}</span>` : ""}
+                ${cacheHdr ? `<span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300">cache:${escapeHtml(cacheHdr)}</span>` : ""}
+                ${item.simulated ? `<span class="text-[10px] font-mono text-amber-600 dark:text-amber-400">[sim]</span>` : ""}
+              </div>
+              <div class="mt-1 text-xs text-slate-700 dark:text-slate-300 truncate">${escapeHtml(promptPreview)}</div>
+            </div>
+            <div class="text-right shrink-0 font-mono text-xs text-slate-500 dark:text-slate-400">
+              ${item.latencyMs} ms
+            </div>
+          `;
+          row.addEventListener("click", () => displayHistoryEntry(item));
+          el.historyList.appendChild(row);
+        });
+      }
+
+      function buildCurlCommand() {
+        const baseUrl = getNormalizedBaseUrl();
+        const apiKey = getEffectiveApiKey();
+        const payload = {
+          model: el.modelSelect.value,
+          messages: [{ role: "user", content: el.promptInput.value }],
+          bypass_cache: el.bypassCacheToggle.checked,
+          stream: el.streamToggle.checked
+        };
+        const jsonStr = JSON.stringify(payload).replace(/"/g, '\\"');
+        return `curl.exe -i -s -X POST ${baseUrl}/v1/chat/completions -H "Authorization: Bearer ${apiKey}" -H "Content-Type: application/json" -d "${jsonStr}"`;
+      }
+
+      function copyToClipboard(text) {
+        const temp = document.createElement("textarea");
+        temp.value = text;
+        document.body.appendChild(temp);
+        temp.select();
+        let ok = false;
+        try {
+          ok = document.execCommand("copy");
+        } catch {
+          ok = false;
+        }
+        document.body.removeChild(temp);
+        return ok;
+      }
+
+      // Wire up event listeners
+      function bindEvents() {
+        el.themeToggle.addEventListener("click", () => {
+          applyTheme(!document.documentElement.classList.contains("dark"));
+        });
+
+        el.simModeToggle.addEventListener("change", () => {
+          updateModeBadge();
+          if (el.simModeToggle.checked) {
+            showDiagnostic(
+              "info",
+              "Simulated Gateway Fallback Active",
+              "Requests will be handled locally by the built-in gateway simulator (tenant cache, rate limiter, budget cap, failover, and SSE stream) without external network calls.",
+              "Uncheck 'Simulated Gateway Fallback' to send real HTTP requests to your gateway."
+            );
+          } else {
+            hideDiagnostic();
+          }
+        });
+
+        el.resetUrlBtn.addEventListener("click", () => {
+          el.baseUrlInput.value = DEFAULT_BASE_URL;
+        });
+
+        el.apiKeySelect.addEventListener("change", () => {
+          if (el.apiKeySelect.value === "__custom__") {
+            el.customApiKeyInput.classList.remove("hidden");
+            el.customApiKeyInput.focus();
+          } else {
+            el.customApiKeyInput.classList.add("hidden");
+          }
+        });
+
+        el.promptInput.addEventListener("input", updatePromptCount);
+
+        el.sendBtn.addEventListener("click", executeSingleRequest);
+
+        el.stopBtn.addEventListener("click", () => {
+          if (state.activeController) {
+            state.activeController.abort();
+          }
+        });
+
+        el.copyCurlBtn.addEventListener("click", () => {
+          const cmd = buildCurlCommand();
+          const ok = copyToClipboard(cmd);
+          el.copyFeedback.textContent = ok ? "Copied curl.exe command to clipboard." : "Could not copy automatically.";
+          setTimeout(() => {
+            el.copyFeedback.textContent = "";
+          }, 2500);
+        });
+
+        el.clearOutputBtn.addEventListener("click", () => {
+          setStatusPill(null, "IDLE");
+          el.latencyBadge.textContent = "— ms";
+          el.chunkCounter.textContent = "0 chunks";
+          renderHeadersInspector({});
+          el.responseBodyPre.textContent = "Output cleared.";
+        });
+
+        el.clearLogBtn.addEventListener("click", () => {
+          state.history = [];
+          updateStats();
+          renderHistory();
+        });
+
+        el.exportLogBtn.addEventListener("click", () => {
+          const blob = new Blob([JSON.stringify(state.history, null, 2)], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `prism-gateway-log-${Date.now()}.json`;
+          a.click();
+          URL.revokeObjectURL(url);
+        });
+
+        el.dismissBannerBtn.addEventListener("click", hideDiagnostic);
+      }
+
+      // Boot application
+      initTheme();
+      updateModeBadge();
+      updatePromptCount();
+      renderPresets();
+      bindEvents();
+    })();
+  </script>
+</body>
+</html>

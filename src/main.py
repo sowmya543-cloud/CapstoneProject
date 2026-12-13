@@ -1,10 +1,11 @@
 import json
 import os
+from pathlib import Path
 from typing import AsyncIterator
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 
@@ -21,6 +22,19 @@ def _parse_cors_origins() -> list[str]:
         "http://127.0.0.1:5500",
         "null",
     ]
+
+
+def _resolve_client_html() -> Path | None:
+    here = Path(__file__).resolve().parent
+    candidates = [
+        here / "prism-gateway-client.html",
+        here.parent / "prism-gateway-client.html",
+        here.parent.parent / "prism-gateway-client.html",
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 PRISM_EXPOSED_HEADERS = [
@@ -57,14 +71,14 @@ app.add_middleware(
 
 
 @app.get("/")
-async def root() -> dict[str, str]:
-    return {
-        "service": "Prism LLM Gateway",
-        "status": "ok",
-        "docs": "/docs",
-        "health": "/health",
-        "completions": "/v1/chat/completions",
-    }
+async def serve_client():
+    html_path = _resolve_client_html()
+    if html_path is not None:
+        return FileResponse(html_path, media_type="text/html")
+    return JSONResponse(
+        status_code=404,
+        content={"detail": "prism-gateway-client.html not found"},
+    )
 
 
 @app.get("/health")
