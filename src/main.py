@@ -24,12 +24,14 @@ def _parse_cors_origins() -> list[str]:
     ]
 
 
-def _resolve_client_html() -> Path | None:
+def _resolve_index_htm() -> Path | None:
     here = Path(__file__).resolve().parent
     candidates = [
-        here / "prism-gateway-client.html",
-        here.parent / "prism-gateway-client.html",
-        here.parent.parent / "prism-gateway-client.html",
+        here / "index.htm",
+        here / "static" / "index.htm",
+        here.parent / "index.htm",
+        here.parent / "static" / "index.htm",
+        here.parent.parent / "index.htm",
     ]
     for candidate in candidates:
         if candidate.is_file():
@@ -71,13 +73,13 @@ app.add_middleware(
 
 
 @app.get("/")
-async def serve_client():
-    html_path = _resolve_client_html()
-    if html_path is not None:
-        return FileResponse(html_path, media_type="text/html")
+async def serve_home():
+    index_path = _resolve_index_htm()
+    if index_path is not None:
+        return FileResponse(index_path, media_type="text/html")
     return JSONResponse(
         status_code=404,
-        content={"detail": "prism-gateway-client.html not found"},
+        content={"detail": "index.htm not found"},
     )
 
 
