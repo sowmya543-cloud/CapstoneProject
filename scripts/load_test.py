@@ -2,7 +2,7 @@ import asyncio
 import time
 import httpx
 
-BASE_URL = "http://127.0.0.1:8000"
+BASE_URL = "https://capstoneproject-v60y.onrender.com/"
 BURST_KEY = "Bearer sk-prism-demo-burst"  # Configured with rpm_limit = 5
 
 
