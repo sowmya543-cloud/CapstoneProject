@@ -41,7 +41,7 @@ async def main():
             json={"model": "auto", "messages": [{"role": "user", "content": "What is the capital of Japan?"}]},
         )
         assert r_fast.status_code == 200
-        assert r_fast.headers["x-prism-difficulty"] == "fast"
+        assert r_fast.headers["x-prism-difficulty"] == "fast"        
         assert r_fast.headers["x-prism-cache"] == "MISS"
         print("[PASS] 3. Simple prompt routed to 'fast' tier and cached.")
 
