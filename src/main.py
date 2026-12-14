@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 import json
 import os
@@ -56,6 +57,8 @@ PROVIDER_HEALTH_STATE: dict[str, bool] = {
     "openai": True,
     "anthropic": True,
 }
+
+RATE_LIMIT_LOCK = asyncio.Lock()
 
 TENANT_STATE: dict[str, dict] = {
     "sk-prism-demo-alpha": {
@@ -428,6 +431,30 @@ async def chat_completions(
             error_type="quota_exceeded",
         )
         raise HTTPException(status_code=429, detail="Tenant quota exceeded")
+
+    async with RATE_LIMIT_LOCK:
+        current_rpm = _active_rpm(tenant, now)
+        if current_rpm >= tenant["rpm_limit"]:
+            _record_request(
+                tenant=tenant,
+                requested_model=payload.model,
+                resolved_model="none",
+                provider="none",
+                difficulty=difficulty,
+                cache_status="BYPASS",
+                fallback_used=False,
+                prompt_tokens=0,
+                completion_tokens=0,
+                cost_usd=0.0,
+                latency_ms=(time.perf_counter() - started) * 1000,
+                status_code=429,
+                error_type="rate_limit_exceeded",
+            )
+            raise HTTPException(
+                status_code=429,
+                detail=f"Rate limit exceeded ({tenant['rpm_limit']} RPM)",
+            )
+        tenant["request_timestamps"].append(now)
 
     simulate_failover = "SIMULATE_FAILOVER" in prompt_text
     if simulate_failover or not PROVIDER_HEALTH_STATE.get("openai", True):
