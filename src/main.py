@@ -62,7 +62,7 @@ TENANT_STATE: dict[str, dict] = {
         "virtual_key": "sk-prism-demo-alpha",
         "team_name": "Alpha Team",
         "allowed_models": ["auto", "fast", "smart", "gpt-4o", "gpt-4o-mini", "claude-3-5-haiku", "claude-3-7-sonnet"],
-        "rpm_limit": 60,
+        "rpm_limit": 5,
         "quota_requests": 1000,
         "used_requests": 0,
         "monthly_budget_usd": 25.0,
